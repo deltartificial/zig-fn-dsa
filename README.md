@@ -24,15 +24,16 @@ Signing time does not depend on the key as far as dudect sees: |t| = 1.3 (Falcon
 (Falcon-1024) over a million signatures, against 20.9 for a planted leak of 0.3 %
 ([docs/TIMING.md](docs/TIMING.md)). A statistical test, not a proof.
 
-Against other implementations on the same M1 Max, same seeds, one thread ([docs/COMPARE.md](docs/COMPARE.md)):
+Against other implementations on the same M1 Max, same seeds, one thread ([docs/COMPARE.md](docs/COMPARE.md)),
+with how many times slower than this library each one is:
 
 | Median, µs | Key pair 512 | Sign 512 | Verify 512 | Key pair 1024 | Sign 1024 | Verify 1024 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | This library | 570 | 97 | 4.4 | 2,364 | 193 | 8.8 |
-| fn-dsa 0.4.0 (Rust) | 3,135 | 154 | 17.1 | 16,471 | 305 | 33.5 |
-| Falcon reference C, `sign_tree` | 4,934 | 136 | 13.0 | 15,081 | 269 | 26.6 |
-| PQClean aarch64 | 4,645 | 148 | 21.7 | 15,966 | 297 | 42.9 |
-| liboqs 0.16.0 | 4,609 | 150 | 23.4 | 15,807 | 299 | 46.3 |
+| fn-dsa 0.4.0 (Rust) | 3,135 (5.5×) | 154 (1.6×) | 17.1 (3.9×) | 16,471 (7.0×) | 305 (1.6×) | 33.5 (3.8×) |
+| Falcon reference C, `sign_tree` | 4,934 (8.7×) | 136 (1.4×) | 13.0 (3.0×) | 15,081 (6.4×) | 269 (1.4×) | 26.6 (3.0×) |
+| PQClean aarch64 | 4,645 (8.1×) | 148 (1.5×) | 21.7 (4.9×) | 15,966 (6.8×) | 297 (1.5×) | 42.9 (4.9×) |
+| liboqs 0.16.0 | 4,609 (8.1×) | 150 (1.5×) | 23.4 (5.3×) | 15,807 (6.7×) | 299 (1.5×) | 46.3 (5.3×) |
 
 This library verifies every signature before releasing it; the others do not. This library and
 fn-dsa sign and verify with keys decoded once, outside the timed loop. The reference C decodes the
@@ -48,8 +49,7 @@ same signatures, byte for byte.
 | Median, µs | Key pair 512 | Sign 512 | Verify 512 | Key pair 1024 | Sign 1024 | Verify 1024 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | This library, C ABI | 684 | 80 | 4.3 | 2,621 | 177 | 8.9 |
-| commonware `c92634c` | 3,168 | 627 | 8.7 | 12,163 | 1,388 | 17.9 |
-| Ratio | 4.6× | 7.9× | 2.0× | 4.6× | 7.8× | 2.0× |
+| commonware `c92634c` | 3,168 (4.6×) | 627 (7.8×) | 8.7 (2.0×) | 12,163 (4.6×) | 1,388 (7.8×) | 17.9 (2.0×) |
 
 Key pair includes the decoded signing and verifying keys, as commonware's `PrivateKey::random`.
 commonware signs with integer arithmetic only, emulating `f64`, and with an expanded key (the LDL
