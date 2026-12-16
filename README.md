@@ -39,6 +39,24 @@ fn-dsa sign and verify with keys decoded once, outside the timed loop. The refer
 verifying key on every verification (its `sign_tree` row signs with a key expanded beforehand),
 and PQClean and liboqs decode the encoded key on every call.
 
+Against [commonware-cryptography-fn-dsa](https://github.com/commonwarexyz/monorepo/tree/main/cryptography/fn-dsa)
+(commit `c92634c`) on the same M1 Max, in one criterion harness that copies commonware's own
+benchmarks: same allocator, RNG, sample sizes, namespace and message, the same bytes signed
+([bench/compare/commonware](bench/compare/commonware/README.md)). Both give the same keys and the
+same signatures, byte for byte.
+
+| Median, µs | Key pair 512 | Sign 512 | Verify 512 | Key pair 1024 | Sign 1024 | Verify 1024 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| This library, C ABI | 684 | 80 | 4.3 | 2,621 | 177 | 8.9 |
+| commonware `c92634c` | 3,168 | 627 | 8.7 | 12,163 | 1,388 | 17.9 |
+| Ratio | 4.6× | 7.9× | 2.0× | 4.6× | 7.8× | 2.0× |
+
+Key pair includes the decoded signing and verifying keys, as commonware's `PrivateKey::random`.
+commonware signs with integer arithmetic only, emulating `f64`, and with an expanded key (the LDL
+tree); this library signs with native `f64` (no fused multiply-add) and, through the C ABI, its plain
+decoded key, checking every signature. Signing randomness is fixed (`[0; 40]`, as commonware), so
+signing times here are below those of the table above.
+
 ## Use from Zig
 
 ```sh

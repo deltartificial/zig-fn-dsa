@@ -6,3 +6,4 @@ bench/*/.gradle/
 bench/*/.kotlin/
 bench/dotnet/bin/
 bench/dotnet/obj/
+bench/compare/commonware/target/

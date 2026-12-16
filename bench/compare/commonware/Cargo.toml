@@ -1,0 +1,30 @@
+[package]
+name = "compare-commonware"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# commonware's own FN-DSA benchmarks (cryptography/fn-dsa/src/benches) and this library through
+# bindings/rust, in one criterion harness: same allocator, RNG, sample sizes, namespace and message.
+
+[dev-dependencies]
+commonware-allocator = { git = "https://github.com/commonwarexyz/monorepo", rev = "c92634cefd5b496b974534cfec204586d3e9d46b", features = ["mimalloc"] }
+commonware-codec = { git = "https://github.com/commonwarexyz/monorepo", rev = "c92634cefd5b496b974534cfec204586d3e9d46b" }
+commonware-cryptography = { git = "https://github.com/commonwarexyz/monorepo", rev = "c92634cefd5b496b974534cfec204586d3e9d46b" }
+commonware-cryptography-fn-dsa = { git = "https://github.com/commonwarexyz/monorepo", rev = "c92634cefd5b496b974534cfec204586d3e9d46b" }
+commonware-math = { git = "https://github.com/commonwarexyz/monorepo", rev = "c92634cefd5b496b974534cfec204586d3e9d46b" }
+commonware-utils = { git = "https://github.com/commonwarexyz/monorepo", rev = "c92634cefd5b496b974534cfec204586d3e9d46b", features = ["std"] }
+criterion = "=0.8.2"
+rand_core = "=0.10.1"
+zig-fn-dsa = { path = "../../../bindings/rust/zig-fn-dsa" }
+
+[[bench]]
+name = "vs_commonware"
+harness = false
+path = "benches/vs_commonware.rs"
+
+# commonware benchmarks with its `bench` profile, overflow checks included.
+[profile.bench]
+overflow-checks = true
+
+[workspace]
