@@ -11,8 +11,11 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/deltartificial/zig-fn-dsa</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../../LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
   <!-- The native library of zig build (FalconNativeDir), copied next to the assemblies that
        reference this project and packed as runtimes/$(FalconRid)/native/. With FalconRuntimesDir
        (a directory of <rid>/native/<library>, as scripts/package dotnet lays it out) the package

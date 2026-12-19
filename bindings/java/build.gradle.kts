@@ -28,12 +28,8 @@ subprojects {
                 url = "https://github.com/deltartificial/zig-fn-dsa"
                 licenses {
                     license {
-                        name = "MIT License"
-                        url = "https://opensource.org/license/mit"
-                    }
-                    license {
-                        name = "Apache License, Version 2.0"
-                        url = "https://www.apache.org/licenses/LICENSE-2.0"
+                        name = "MITNC-1.0"
+                        url = "https://github.com/deltartificial/zig-fn-dsa/blob/main/LICENSE"
                     }
                 }
                 scm {

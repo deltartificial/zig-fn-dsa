@@ -7,7 +7,7 @@ version = "0.0.1"
 edition = "2021"
 rust-version = "1.77"
 repository = "https://github.com/deltartificial/zig-fn-dsa"
-license = "MIT OR Apache-2.0"
+license-file = "../../LICENSE"
 publish = true
 
 [workspace.dependencies]
