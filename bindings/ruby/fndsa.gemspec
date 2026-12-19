@@ -5,7 +5,7 @@ Gem::Specification.new do |spec|
   spec.version = Falcon::VERSION
   spec.summary = "FN-DSA (Falcon) signatures over the Zig library's C ABI, through fiddle"
   spec.authors = ["falcon contributors"]
-  spec.licenses = ["MIT", "Apache-2.0"]
+  spec.licenses = ["LicenseRef-MITNC-1.0"]
   spec.required_ruby_version = ">= 2.6"
   spec.files = Dir["lib/**/*.rb", "lib/*.{so,dylib,dll}", "README.md"]
   spec.homepage = "https://github.com/deltartificial/zig-fn-dsa"

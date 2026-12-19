@@ -2,7 +2,7 @@
   "name": "fn-dsa-wasm",
   "version": "0.0.1",
   "description": "FN-DSA (Falcon) signatures: the Zig library compiled to WebAssembly",
-  "license": "(MIT OR Apache-2.0)",
+  "license": "SEE LICENSE IN ../../LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/deltartificial/zig-fn-dsa.git",

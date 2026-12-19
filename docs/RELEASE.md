@@ -114,8 +114,8 @@ exists yet; until a variable is set, its job is skipped.
 
 Before turning one on:
 
-- Every manifest declares `MIT OR Apache-2.0` (LICENSE-MIT, LICENSE-APACHE at the root); a new
-  binding needs the same field.
+- Every manifest points at `LICENSE` at the root (MITNC-1.0, `LicenseRef-MITNC-1.0`); a new
+  binding needs the same.
 - crates.io: check that `zig-fn-dsa` and `zig-fn-dsa-sys` are still free.
 - Maven Central: the namespace `io.github.deltartificial` must be verified on the portal, and the
   POM needs `developers`.
