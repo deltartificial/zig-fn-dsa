@@ -1,7 +1,10 @@
 const std = @import("std");
 const params = @import("params.zig");
+const shake256 = @import("shake.zig");
 
-pub const Shake256 = @import("shake.zig").Shake256;
+pub const Shake256 = shake256.Shake256;
+/// Whether hashToPointPair takes about the time of one hashToPointWith.
+pub const hashes_pairs = shake256.permutes_pairs;
 
 pub const HashIdentifier = struct {
     oid: []const u8,
@@ -89,12 +92,80 @@ pub fn hashToPointWith(nonce: []const u8, mu: *const [params.mu_size]u8, c: []u1
     while (filled < c.len) {
         shake.squeeze(&buffer);
         for (0..side_steps_per_block) |_| side.step();
-        var position: usize = 0;
-        while (position < buffer.len and filled < c.len) : (position += 2) {
-            const w = std.mem.readInt(u16, buffer[position..][0..2], .little);
-            c[filled] = @intCast(w % params.q);
-            filled += @intFromBool(w < hash_rejection_limit);
-        }
+        filled = sampleBlock(&buffer, c, filled);
     }
     std.debug.assert(filled == c.len);
+}
+
+/// Reduces the words of a block under the rejection limit into `c` from `start` on, until it is
+/// full; returns the number of its coefficients filled.
+inline fn sampleBlock(block: *const [136]u8, c: []u16, start: usize) usize {
+    var filled = start;
+    var position: usize = 0;
+    while (position < block.len and filled < c.len) : (position += 2) {
+        const w = std.mem.readInt(u16, block[position..][0..2], .little);
+        c[filled] = @intCast(w % params.q);
+        filled += @intFromBool(w < hash_rejection_limit);
+    }
+    return filled;
+}
+
+/// hashToPointWith of two messages, whose blocks come out of the same permutations. The points may
+/// have different degrees: the blocks left are nothing to the one already full.
+pub fn hashToPointPair(
+    nonces: [2][]const u8,
+    mus: [2]*const [params.mu_size]u8,
+    points: [2][]u16,
+    sides: anytype,
+) void {
+    var messages: [2][params.nonce_size + params.mu_size]u8 = undefined;
+    for (&messages, nonces, mus, points) |*message, nonce, mu, c| {
+        std.debug.assert(nonce.len == params.nonce_size);
+        std.debug.assert(c.len >= 4);
+        std.debug.assert(c.len <= params.n_max);
+        @memcpy(message[0..params.nonce_size], nonce);
+        @memcpy(message[params.nonce_size..], mu);
+    }
+    var shake = shake256.Shake256Pair.init(.{ &messages[0], &messages[1] });
+    var blocks: [2][136]u8 = undefined;
+    var filled: [2]usize = .{ 0, 0 };
+    while (filled[0] < points[0].len or filled[1] < points[1].len) {
+        shake.squeeze(&blocks);
+        for (0..side_steps_per_block) |_| {
+            sides[0].step();
+            sides[1].step();
+        }
+        for (&filled, &blocks, points) |*count, *block, c| count.* = sampleBlock(block, c, count.*);
+    }
+    std.debug.assert(filled[0] == points[0].len);
+    std.debug.assert(filled[1] == points[1].len);
+}
+
+test "a pair of messages hashes to the points of each, for every pair of degrees" {
+    var prng = std.Random.DefaultPrng.init(0x9a1f);
+    const random = prng.random();
+    for (params.logn_min..params.logn_max + 1) |first| {
+        for (params.logn_min..params.logn_max + 1) |second| {
+            const degrees = [2]usize{ params.degree(@intCast(first)), params.degree(@intCast(second)) };
+            var nonces: [2][params.nonce_size]u8 = undefined;
+            var mus: [2][params.mu_size]u8 = undefined;
+            var expected: [2][params.n_max]u16 = undefined;
+            var actual: [2][params.n_max]u16 = undefined;
+            for (0..2) |half| {
+                random.bytes(&nonces[half]);
+                random.bytes(&mus[half]);
+                hashToPoint(&nonces[half], &mus[half], expected[half][0..degrees[half]]);
+            }
+            var idle: [2]Idle = .{ .{}, .{} };
+            hashToPointPair(
+                .{ &nonces[0], &nonces[1] },
+                .{ &mus[0], &mus[1] },
+                .{ actual[0][0..degrees[0]], actual[1][0..degrees[1]] },
+                &idle,
+            );
+            for (0..2) |half| {
+                try std.testing.expectEqualSlices(u16, expected[half][0..degrees[half]], actual[half][0..degrees[half]]);
+            }
+        }
+    }
 }
