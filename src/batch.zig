@@ -47,40 +47,90 @@ pub const Options = struct {
 };
 
 pub fn verifyItem(item: *const Item) Status {
-    switch (item.verifying_key) {
-        .decoded => |key| return verifyWithKey(key, item),
-        .encoded => |bytes| {
-            const key = VerifyingKey.decode(bytes) catch return .invalid_key;
-            return verifyWithKey(&key, item);
-        },
-    }
+    var prepared: Prepared = undefined;
+    const status = prepared.init(item);
+    return if (status == .valid) prepared.check(item.signature) else status;
 }
 
-fn verifyWithKey(key: *const VerifyingKey, item: *const Item) Status {
-    assert(key.logn >= params.logn_min and key.logn <= params.logn_max);
-    const valid = key.verify(item.signature, item.context, item.id, item.message) catch |err| return switch (err) {
-        error.ContextTooLong => .context_too_long,
-        error.InvalidExternalMu => .invalid_external_mu,
-        error.InvalidKey => .invalid_key,
-    };
+/// An item up to its signature: the key decoded and mu computed.
+const Prepared = struct {
+    key: *const VerifyingKey,
+    storage: VerifyingKey,
+    mu: [params.mu_size]u8,
+
+    /// `.valid` when only the signature is left to check, else the status of the item.
+    fn init(self: *Prepared, item: *const Item) Status {
+        switch (item.verifying_key) {
+            .decoded => |key| self.key = key,
+            .encoded => |bytes| {
+                self.storage = VerifyingKey.decode(bytes) catch return .invalid_key;
+                self.key = &self.storage;
+            },
+        }
+        assert(self.key.logn >= params.logn_min and self.key.logn <= params.logn_max);
+        self.key.messageMu(item.context, item.id, item.message, &self.mu) catch |err| return switch (err) {
+            error.ContextTooLong => .context_too_long,
+            error.InvalidExternalMu => .invalid_external_mu,
+            error.InvalidKey => .invalid_key,
+        };
+        return .valid;
+    }
+
+    fn check(self: *const Prepared, signature: []const u8) Status {
+        return signatureStatus(self.key.verifyMu(signature, &self.mu));
+    }
+};
+
+fn signatureStatus(valid: bool) Status {
     return if (valid) .valid else .invalid_signature;
+}
+
+/// `verifyItem` of two items, the two messages hashed to points together.
+fn verifyPair(items: *const [2]Item) [2]Status {
+    var prepared: [2]Prepared = undefined;
+    var statuses: [2]Status = undefined;
+    for (&prepared, items, &statuses) |*one, *item, *status| status.* = one.init(item);
+    if (statuses[0] != .valid or statuses[1] != .valid) {
+        for (&prepared, items, &statuses) |*one, *item, *status| {
+            if (status.* == .valid) status.* = one.check(item.signature);
+        }
+        return statuses;
+    }
+    const valid = verify.verifyMuPair(
+        .{ prepared[0].key, prepared[1].key },
+        .{ items[0].signature, items[1].signature },
+        .{ &prepared[0].mu, &prepared[1].mu },
+    );
+    return .{ signatureStatus(valid[0]), signatureStatus(valid[1]) };
 }
 
 /// `results[index]` for every index in `start..end`, on the calling thread.
 pub fn verifyRange(items: []const Item, results: []bool, start: usize, end: usize) void {
     assert(items.len == results.len);
     assert(start <= end and end <= items.len);
-    for (items[start..end], results[start..end]) |*item, *result| {
-        result.* = verifyItem(item) == .valid;
-    }
+    verifyEach(bool, items[start..end], results[start..end]);
 }
 
 pub fn verifyRangeStatus(items: []const Item, statuses: []Status, start: usize, end: usize) void {
     assert(items.len == statuses.len);
     assert(start <= end and end <= items.len);
-    for (items[start..end], statuses[start..end]) |*item, *status| {
-        status.* = verifyItem(item);
+    verifyEach(Status, items[start..end], statuses[start..end]);
+}
+
+/// Two items at a time where the CPU hashes a pair in the time of one, then what is left.
+fn verifyEach(comptime Result: type, items: []const Item, results: []Result) void {
+    assert(items.len == results.len);
+    const paired = if (hash.hashes_pairs) items.len - items.len % 2 else 0;
+    var index: usize = 0;
+    while (index < paired) : (index += 2) {
+        const statuses = verifyPair(items[index..][0..2]);
+        for (statuses, results[index..][0..2]) |status, *result| result.* = resultOf(Result, status);
     }
+    for (items[paired..], results[paired..]) |*item, *result| result.* = resultOf(Result, verifyItem(item));
+}
+
+fn resultOf(comptime Result: type, status: Status) Result {
+    return if (Result == bool) status == .valid else status;
 }
 
 /// Blocks until every item is verified. An item that fails to decode or verify is `false`.
@@ -128,8 +178,10 @@ pub fn workerCount(count: usize, options: Options) u32 {
 fn chunkSize(count: usize, workers: u32) usize {
     assert(workers >= 1);
     const chunk = std.math.clamp(count / (workers * chunks_per_worker), 1, chunk_size_max);
-    assert(chunk >= 1 and chunk <= chunk_size_max);
-    return chunk;
+    // Even, so that no chunk but the last leaves an item without a pair.
+    const even = std.mem.alignForward(usize, chunk, 2);
+    assert(even >= 2 and even <= chunk_size_max);
+    return even;
 }
 
 /// Calls `task.process(start, end)` on disjoint ranges covering `0..count` and returns once all
@@ -392,6 +444,22 @@ test "statuses name the reason an item is rejected" {
     try std.testing.expectEqual(Status.invalid_external_mu, verifyItem(&item));
     item.verifying_key = .{ .encoded = &test_bad_key_header };
     try std.testing.expectEqual(Status.invalid_key, verifyItem(&item));
+}
+
+test "a pair of items gets the status of each alone" {
+    try testSetup();
+    var prng = std.Random.DefaultPrng.init(0x2b1d);
+    const items = try testBatch(prng.random(), test_batch_max);
+    var seen = std.EnumSet(Status).initEmpty();
+    var index: usize = 0;
+    while (index < items.len) : (index += 2) {
+        const statuses = verifyPair(items[index..][0..2]);
+        for (statuses, items[index..][0..2]) |status, *item| {
+            try std.testing.expectEqual(verifyItem(item), status);
+            seen.insert(status);
+        }
+    }
+    try std.testing.expect(seen.eql(std.EnumSet(Status).initFull()));
 }
 
 test "worker count follows the options" {
